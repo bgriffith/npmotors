@@ -1,0 +1,157 @@
+role Staff {
+    domains {
+        "npmotors.com"
+    }
+}
+
+model User {
+    fields {
+        identity Identity @unique
+        email Text @unique
+        name Text
+        avatarUrl Text?
+    }
+
+    actions {
+        get me() {
+            @where(user.identity == ctx.identity)
+        }
+        get getUser(id)
+        create createUser() with (email, name, avatarUrl?) {
+            @set(user.identity = ctx.identity)
+        }
+        update updateUser(id) with (email?, name?, avatarUrl?)
+        list listUsers()
+        delete deleteUser(id)
+    }
+
+    @permission(
+        actions: [create, list],
+        expression: true
+    )
+}
+
+model Customer {
+    fields {
+        name Text
+        phoneNumber Text
+        email Text
+        vehicles Vehicle[]
+    }
+
+    actions {
+        create createCustomer() with (name, phoneNumber, email)
+        list listCustomers()
+        get getCustomer(id)
+        update updateCustomer(id) with (name?, phoneNumber?, email?)
+        delete deleteCustomer(id)
+    }
+
+    @permission(
+        actions: [create, get, update, delete, list],
+        roles: [Staff]
+    )
+}
+
+model VehicleManufacturer {
+    fields {
+        name Text @unique
+        models VehicleModel[]
+    }
+
+    actions {
+        get getVehicleManufacturer(id)
+        list listVehicleManufacturers()
+        create createVehicleManufacturer() with (name)
+    }
+
+    @permission(
+        actions: [list],
+        expression: true
+    )
+}
+
+enum TransmissionType {
+    MANUAL
+    AUTOMATIC
+    SEMI_AUTOMATIC
+}
+
+model VehicleModel {
+    fields {
+        name Text
+        manufacturer VehicleManufacturer
+        year Number
+        transmissionType TransmissionType
+        engineSize Decimal?
+    }
+
+    actions {
+        get getVehicleModel(id)
+        list listVehicleModels(manufacturer.id?)
+        create createVehicleModel() with (
+            name,
+            manufacturer.id,
+            year,
+            transmissionType,
+            engineSize?,
+        )
+    }
+
+    @unique([name, manufacturer, year, transmissionType, engineSize])
+}
+
+model Vehicle {
+    fields {
+        vin Text @unique
+        model VehicleModel
+        mileage Number
+        serviceRecords ServiceRecord[]
+        owner Customer
+        registrationNumber Text @unique
+        color Text?
+    }
+
+    actions {
+        get getVehicle(id?, vin?, registrationNumber?)
+        list listVehicles() {
+            @sortable(mileage)
+        }
+        create createVehicle() with (
+            vin,
+            model.id,
+            mileage,
+            owner.id,
+            registrationNumber,
+            color?,
+        )
+        delete deleteVehicle(id)
+    }
+}
+
+model ServiceRecord {
+    fields {
+        vehicle Vehicle
+        description Text
+        total Decimal
+        vat Decimal @computed(serviceRecord.total * 0.2)
+        totalExcludingVat Decimal @computed(serviceRecord.total - serviceRecord.vat)
+        location ServiceLocation
+    }
+
+    actions {
+        create createServiceRecord() with (vehicle.id, description, total, location.id)
+    }
+}
+
+model ServiceLocation {
+    fields {
+        name Text
+        address Text
+        serviceRecords ServiceRecord[]
+    }
+}
+
+job EmailCustomersWithServiceDue {
+    @schedule("every weekday at 9am")
+}
